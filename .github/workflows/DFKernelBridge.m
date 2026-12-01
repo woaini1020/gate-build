@@ -60,19 +60,14 @@ static bool try_physrw(void) {
     be.write_phys64 = NULL;
 
     // 这里用薄封装把 phys_read64/phys_write64 挂上去
-    static uint64_t (*rp)(uint64_t) = NULL;
-    static void (*wp)(uint64_t, uint64_t) = NULL;
-
-    if (!rp) {
-        rp = (uint64_t (*)(uint64_t))NULL;
-        wp = (void (*)(uint64_t, uint64_t))NULL;
-    }
-    if (!rp || !wp) {
-        // 没有真实原语，直接失败
-        return false;
-    }
-    be.read_phys64 = rp;
-    be.write_phys64 = wp;
+    // 目前还没有接入真实的 physrw 原语（需要 kfd），直接返回失败，
+    // 让上层回落到 weightBufs 或演示模式。
+    // 接 kfd 时把下面两行换成：
+    //   be.read_phys64  = kfdwire_read64_phys;
+    //   be.write_phys64 = kfdwire_write64_phys;
+    (void)phys_read64;
+    (void)phys_write64;
+    return false;
 
     DFPageTableConfig cfg = DFPageTableConfigDefault();
     gRW = DFKernelRWCreate(be, cfg);
@@ -87,8 +82,8 @@ static bool try_physrw(void) {
 // ==================== weightBufs 后端装配 ====================
 static bool try_weightbufs(void) {
     // weightBufs 提供的是 kread/kwrite（不是物理读写），因此不需要页表层
-    // 只要 wb_read/wb_write 可用即可
-    if (!wb_read || !wb_write) return false;
+    // 注意：wb_read / wb_write 是静态函数，地址恒非空，不能用作可用性判断
+    // 真正的可用性由 wb_read() 的返回值体现
 
     // 自检：读内核基址处的 Mach-O magic（0xFEEDFACF）
     // 真实实现里 kernel_base 由漏洞原语返回

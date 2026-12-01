@@ -9,6 +9,7 @@
 //   pid → (kread 内核) proc 结构 → task → vm_map → pmap → TTBR0
 //   game 虚拟地址 → 页表遍历（用 TTBR0）→ 物理地址 → 读物理内存
 //
+#import <Foundation/Foundation.h>
 #include "DFGameLink.h"
 #include "DFProc.h"
 #include "DFKernelBridge.h"
