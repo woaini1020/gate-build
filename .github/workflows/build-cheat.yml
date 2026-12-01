@@ -37,7 +37,7 @@ jobs:
           FAIL=0
           for f in DFAutoScanLink.m DFAutoScan.m DFCheatCore.m DFGameLink.m \
                    DFGameLinkPhys.m DFKernelBridge.m DFLog.m DFMain.m \
-                   DFMenu.m DFOverlay.m DFKernelRW.c kfd_wire.c ; do
+                   DFMenu.m DFOverlay.m DFUIUtil.m DFKernelRW.c kfd_wire.c ; do
             OUT=$(clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
                         -fsyntax-only -fobjc-arc -I. \
                         -ferror-limit=0 -Wno-unused-parameter -Wno-unused-function \
@@ -68,7 +68,7 @@ jobs:
                 -Wl,-install_name,@executable_path/DFCheat.dylib \
                 DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \
                 DFGameLinkPhys.m DFKernelBridge.m DFKernelRW.c DFLog.m \
-                DFMain.m DFMenu.m DFOverlay.m kfd_wire.c \
+                DFMain.m DFMenu.m DFOverlay.m DFUIUtil.m kfd_wire.c \
                 -o DFCheat.dylib 2>&1 | tee build.log
           ls -lh DFCheat.dylib
 

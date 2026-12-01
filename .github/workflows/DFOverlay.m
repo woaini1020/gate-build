@@ -1,12 +1,16 @@
 //
 // DFOverlay.m — ESP 渲染层（透明覆盖窗口，触摸穿透）
 //
+// 关键修复：iOS 13+ scene 架构下，UIWindow 必须挂到 UIWindowScene 才显示。
+//          若拿不到 scene，则直接把渲染视图塞进 App 自己的窗口（兜底）。
+//
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include "DFAimMath.h"
 #include "DFConfig.h"
 #include "DFCheatCore.h"
 #include "DFLog.h"
+#include "DFUIUtil.h"
 
 @interface DFESPView : UIView
 @end
@@ -19,6 +23,7 @@
         self.opaque = NO;
         self.userInteractionEnabled = NO;
         self.clearsContextBeforeDrawing = YES;
+        self.tag = 8801;
     }
     return self;
 }
@@ -50,7 +55,7 @@
         CGFloat h = footS.y - headS.y;
         if (h < 8 || h > 2000) continue;
         CGFloat w = h * 0.42f;
-        CGRect box = CGRectMake(chestS.x - w / 2, headS.y, w, h);
+        CGRect box = CGRectMake(chestS.x - w / 2.0f, headS.y, w, h);
 
         UIColor *color = (e.team == 1) ? [UIColor greenColor] : [UIColor redColor];
         CGContextSetStrokeColorWithColor(ctx, color.CGColor);
@@ -84,11 +89,12 @@
         }
 
         if (st.healthOn) {
-            CGFloat bw = 3, bh = h * 0.62;
+            CGFloat bw = 3, bh = h * 0.62f;
             CGRect bg = CGRectMake(CGRectGetMinX(box) - 8, CGRectGetMinY(box), bw, bh);
             CGContextSetFillColorWithColor(ctx, [[UIColor colorWithWhite:0 alpha:0.45] CGColor]);
             CGContextFillRect(ctx, bg);
-            CGRect fill = CGRectMake(CGRectGetMinX(bg), CGRectGetMinY(bg) + bh * (1 - e.health), bw, bh * e.health);
+            CGRect fill = CGRectMake(CGRectGetMinX(bg),
+                                     CGRectGetMinY(bg) + bh * (1 - e.health), bw, bh * e.health);
             CGContextSetFillColorWithColor(ctx, [[UIColor greenColor] CGColor]);
             CGContextFillRect(ctx, fill);
         }
@@ -97,11 +103,11 @@
             NSString *s = [NSString stringWithFormat:@"%.0fm", e.distance];
             NSDictionary *attrs = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:11],
                                      NSForegroundColorAttributeName: color };
-            [s drawAtPoint:CGPointMake(CGRectGetMinX(box), CGRectGetMaxY(box) + 2) withAttributes:attrs];
+            [s drawAtPoint:CGPointMake(CGRectGetMinX(box), CGRectGetMaxY(box) + 2)
+            withAttributes:attrs];
         }
     }
 
-    // 自瞄辅助线
     if (st.aimOn && [core hasAimTarget]) {
         DFVec2 t = [core aimTargetScreen];
         CGSize sz = self.bounds.size;
@@ -123,9 +129,8 @@
 @implementation DFOverlayWindow
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *v = [super hitTest:point withEvent:event];
-    // 只有菜单控件响应，其余穿透
-    if ([v isKindOfClass:[UIControl class]] || v.tag == 9911) return v;
-    return nil;
+    if ([v isKindOfClass:[UIControl class]]) return v;
+    return nil;   // 其余穿透到下面的 App
 }
 @end
 
@@ -149,6 +154,8 @@
 - (void)show {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.win) return;
+        DFLog("ESP 覆盖层: %@", DFSceneInfo());
+
         CGRect b = [UIScreen mainScreen].bounds;
 
         DFOverlayWindow *w = [[DFOverlayWindow alloc] initWithFrame:b];
@@ -160,15 +167,30 @@
         DFESPView *v = [[DFESPView alloc] initWithFrame:b];
         [w.rootViewController.view addSubview:v];
 
+        // 关键：挂到 scene
+        DFAttachWindow(w);
         w.hidden = NO;
+        [w makeKeyAndVisible];
+
         self.win = w;
         self.esp = v;
+
+        // 兜底：如果窗口没挂上 scene，直接塞进 App 自己的窗口
+        if (!w.windowScene) {
+            UIView *host = DFHostView();
+            if (host) {
+                v.frame = host.bounds;
+                v.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+                [host addSubview:v];
+                DFLog("ESP 使用兜底容器（App 根视图）");
+            }
+        }
 
         CADisplayLink *l = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
         [l addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         self.link = l;
 
-        DFLog("ESP 覆盖层已创建");
+        DFLog("ESP 覆盖层已创建 (windowScene=%@)", w.windowScene ? @"有" : @"无");
     });
 }
 
@@ -178,5 +200,4 @@
 
 @end
 
-// 供外部调用
 void DFOverlayShow(void) { [[DFOverlay shared] show]; }

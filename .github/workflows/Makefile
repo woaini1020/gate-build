@@ -9,7 +9,7 @@ TARGET  := DFCheat.dylib
 
 SRCS := DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \
         DFGameLinkPhys.m DFKernelBridge.m DFKernelRW.c DFLog.m \
-        DFMain.m DFMenu.m DFOverlay.m kfd_wire.c
+        DFMain.m DFMenu.m DFOverlay.m DFUIUtil.m kfd_wire.c
 
 CFLAGS := -target arm64-apple-ios15.0 -isysroot $(SDK) \
           -dynamiclib -fobjc-arc -O2 -I. \

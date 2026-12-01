@@ -1,17 +1,21 @@
 //
-// DFMenu.m — 悬浮球 + 设置面板（自研 UI）
+// DFMenu.m — 悬浮球 + 设置面板
+//
+// 关键修复：窗口同样需要挂 scene；拿不到 scene 时把控件直接加到
+//           App 自己的根视图上（兜底，确保一定能看到）。
 //
 #import <UIKit/UIKit.h>
 #include "DFConfig.h"
 #include "DFCheatCore.h"
 #include "DFLog.h"
+#include "DFUIUtil.h"
 
 extern void DFOverlayShow(void);
 
 @interface DFMenuController : NSObject
 + (instancetype)shared;
 @property (nonatomic, strong) UIWindow *win;
-@property (nonatomic, strong) UIView *orb;
+@property (nonatomic, strong) UIButton *orb;
 @property (nonatomic, strong) UIView *panel;
 @property (nonatomic, assign) BOOL panelOpen;
 - (void)install;
@@ -29,37 +33,31 @@ extern void DFOverlayShow(void);
 - (void)install {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.win) return;
-        CGRect b = [UIScreen mainScreen].bounds;
+        DFLog("菜单安装: %@", DFSceneInfo());
 
-        UIWindow *w = [[UIWindow alloc] initWithFrame:b];
-        w.windowLevel = UIWindowLevelAlert + 120;
-        w.backgroundColor = [UIColor clearColor];
-        w.rootViewController = [[UIViewController alloc] init];
-        w.rootViewController.view.backgroundColor = [UIColor clearColor];
-        self.win = w;
+        CGRect b = [UIScreen mainScreen].bounds;
+        CGFloat d = DF_MENU_ORB_SIZE;
+        CGFloat pw = DF_MENU_PANEL_W;
 
         // ---- 悬浮球 ----
-        CGFloat d = DF_MENU_ORB_SIZE;
         UIButton *orb = [UIButton buttonWithType:UIButtonTypeCustom];
         orb.frame = CGRectMake(b.size.width - d - 14, b.size.height * 0.42, d, d);
         orb.backgroundColor = [UIColor colorWithRed:0.10 green:0.20 blue:0.38 alpha:0.92];
-        orb.layer.cornerRadius = d / 2;
-        orb.layer.borderWidth = 1;
+        orb.layer.cornerRadius = d / 2.0;
+        orb.layer.borderWidth = 1.0;
         orb.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
         [orb setTitle:@"⚙" forState:UIControlStateNormal];
+        [orb setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
         orb.titleLabel.font = [UIFont systemFontOfSize:22];
         [orb addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
-
-        // 拖动
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
+                                                                             action:@selector(onPan:)];
         [orb addGestureRecognizer:pan];
-
         self.orb = orb;
-        [w.rootViewController.view addSubview:orb];
 
         // ---- 面板 ----
-        CGFloat pw = DF_MENU_PANEL_W;
-        UIView *p = [[UIView alloc] initWithFrame:CGRectMake(b.size.width - pw - 12, b.size.height * 0.18, pw, 380)];
+        UIView *p = [[UIView alloc] initWithFrame:CGRectMake(b.size.width - pw - 12,
+                                                            b.size.height * 0.16, pw, 392)];
         p.backgroundColor = [UIColor colorWithWhite:0.06 alpha:0.94];
         p.layer.cornerRadius = 14;
         p.layer.borderWidth = 0.8;
@@ -91,32 +89,28 @@ extern void DFOverlayShow(void);
 
             UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(pw - 66, y, 51, 31)];
             sw.transform = CGAffineTransformMakeScale(0.78, 0.78);
-            sw.tag = [items indexOfObject:it] + 200;
+            sw.tag = (NSInteger)[items indexOfObject:it] + 200;
             sw.on = [self boolForKey:it[1]];
             [sw addTarget:self action:@selector(onSwitch:) forControlEvents:UIControlEventValueChanged];
             [p addSubview:sw];
             y += 34;
         }
 
-        // 状态
-        UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(14, y + 4, pw - 28, 44)];
+        UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(14, y + 4, pw - 28, 40)];
         status.numberOfLines = 3;
         status.textColor = [UIColor colorWithRed:0.5 green:0.9 blue:0.6 alpha:1];
         status.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightRegular];
         status.tag = 300;
         [p addSubview:status];
-        y += 52;
+        y += 48;
 
-        // 按钮：扫描 / 日志 / 关闭
         CGFloat bw = (pw - 28 - 16) / 3.0;
         UIButton *scan = [self makeButton:@"扫描" tag:401];
         scan.frame = CGRectMake(14, y, bw, 34);
         [p addSubview:scan];
-
         UIButton *logBtn = [self makeButton:@"日志" tag:402];
         logBtn.frame = CGRectMake(14 + bw + 8, y, bw, 34);
         [p addSubview:logBtn];
-
         UIButton *close = [self makeButton:@"收起" tag:403];
         close.frame = CGRectMake(14 + (bw + 8) * 2, y, bw, 34);
         [p addSubview:close];
@@ -126,10 +120,35 @@ extern void DFOverlayShow(void);
         [close addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
 
         self.panel = p;
+
+        // ---- 组装窗口 ----
+        UIWindow *w = [[UIWindow alloc] initWithFrame:b];
+        w.windowLevel = UIWindowLevelAlert + 120;
+        w.backgroundColor = [UIColor clearColor];
+        w.rootViewController = [[UIViewController alloc] init];
+        w.rootViewController.view.backgroundColor = [UIColor clearColor];
+        [w.rootViewController.view addSubview:orb];
         [w.rootViewController.view addSubview:p];
 
+        DFAttachWindow(w);
         w.hidden = NO;
-        DFLog("菜单已安装");
+        [w makeKeyAndVisible];
+        self.win = w;
+
+        // 兜底：无 scene 时直接挂到 App 根视图
+        if (!w.windowScene) {
+            UIView *host = DFHostView();
+            if (host) {
+                [orb removeFromSuperview];
+                [p removeFromSuperview];
+                [host addSubview:orb];
+                [host addSubview:p];
+                DFLog("菜单使用兜底容器（App 根视图）");
+            }
+        }
+
+        DFLog("菜单已安装 (windowScene=%@)", w.windowScene ? @"有" : @"无");
+        [self refreshStatus];
     });
 }
 
@@ -157,7 +176,8 @@ extern void DFOverlayShow(void);
 }
 
 - (void)onSwitch:(UISwitch *)sw {
-    NSArray *keys = @[@"espOn", @"boxOn", @"skelOn", @"healthOn", @"distOn", @"aimOn", @"teamCheck"];
+    NSArray *keys = @[@"espOn", @"boxOn", @"skelOn", @"healthOn",
+                      @"distOn", @"aimOn", @"teamCheck"];
     NSInteger idx = sw.tag - 200;
     if (idx < 0 || idx >= (NSInteger)keys.count) return;
     NSString *k = keys[idx];
@@ -172,7 +192,7 @@ extern void DFOverlayShow(void);
     else if ([k isEqualToString:@"aimOn"]) s.aimOn = v;
     else if ([k isEqualToString:@"teamCheck"]) s.teamCheck = v;
     core.settings = s;
-    DFLog("设置 %@ = %d", k, v);
+    DFLog("设置 %@ = %d", k, (int)v);
     [self refreshStatus];
 }
 
@@ -193,10 +213,12 @@ extern void DFOverlayShow(void);
 }
 
 - (void)onPan:(UIPanGestureRecognizer *)g {
-    CGPoint t = [g translationInView:self.orb.superview];
+    UIView *sv = self.orb.superview;
+    if (!sv) return;
+    CGPoint t = [g translationInView:sv];
     CGPoint c = self.orb.center;
     self.orb.center = CGPointMake(c.x + t.x, c.y + t.y);
-    [g setTranslation:CGPointZero inView:self.orb.superview];
+    [g setTranslation:CGPointZero inView:sv];
 }
 
 - (void)onScan {
@@ -208,7 +230,6 @@ extern void DFOverlayShow(void);
 }
 
 - (void)onLog {
-    DFLog("打开日志");
     NSString *recent = DFLogRecent(30);
     dispatch_async(dispatch_get_main_queue(), ^{
         UIAlertController *a = [UIAlertController alertControllerWithTitle:@"日志"
@@ -216,6 +237,11 @@ extern void DFOverlayShow(void);
                                                             preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
         UIViewController *vc = self.win.rootViewController;
+        if (!vc) {
+            for (UIWindow *w in UIApplication.sharedApplication.windows) {
+                if (w.rootViewController) { vc = w.rootViewController; break; }
+            }
+        }
         if (vc && !vc.presentedViewController) [vc presentViewController:a animated:YES completion:nil];
     });
 }
