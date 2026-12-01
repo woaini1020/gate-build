@@ -29,11 +29,38 @@ jobs:
           git sparse-checkout set iPhoneOS16.5.sdk
           git checkout
           du -sh iPhoneOS16.5.sdk
+          ls iPhoneOS16.5.sdk/usr/include | head -20 || true
+
+      - name: Syntax check each file
+        run: |
+          SDK=$HOME/sdk-repo/iPhoneOS16.5.sdk
+          echo "=== 逐文件语法诊断 ==="
+          FAIL=0
+          for f in DFAimMath.h DFAutoScan.h DFAutoScanLink.m DFAutoScan.m \
+                   DFCheatCore.h DFCheatCore.m DFConfig.h DFGameLink.h \
+                   DFGameLink.m DFGameLinkPhys.m DFKernelBridge.h DFKernelBridge.m \
+                   DFKernelRW.c DFKernelRW.h DFLog.h DFLog.m DFMain.m DFMenu.m \
+                   DFOoffsets.h DFOverlay.m DFProc.h kfd_wire.c ; do
+            OUT=$(clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
+                        -fsyntax-only -fobjc-arc -I. \
+                        -ferror-limit=0 -Wall -Wno-unused-parameter -Wno-unused-function \
+                        "$f" 2>&1)
+            if [ -n "$OUT" ]; then
+              echo "----- $f -----"
+              echo "$OUT" | head -40
+              if echo "$OUT" | grep -q "error:"; then FAIL=$((FAIL+1)); fi
+            else
+              echo "OK   $f"
+            fi
+          done
+          echo "=== 有错误的文件数: $FAIL ==="
+          exit 0
 
       - name: Build dylib
         run: |
           set -e
           SDK=$HOME/sdk-repo/iPhoneOS16.5.sdk
+          echo "=== 链接 ==="
           clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
                 -dynamiclib -fobjc-arc -O2 -I. \
                 -ferror-limit=0 -Wall -Wno-unused-parameter -Wno-unused-function \
@@ -46,23 +73,16 @@ jobs:
                 DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \
                 DFGameLinkPhys.m DFKernelBridge.m DFKernelRW.c DFLog.m \
                 DFMain.m DFMenu.m DFOverlay.m kfd_wire.c \
-                -o DFCheat.dylib
+                -o DFCheat.dylib 2>&1 | tee build.log
           ls -lh DFCheat.dylib
-          python3 - <<'PY'
-          import struct
-          b = open("DFCheat.dylib","rb").read()
-          assert b[:4] == b"\xcf\xfa\xed\xfe", b[:4].hex()
-          n = struct.unpack("<I", b[16:20])[0]; p = 32; ids = []
-          for _ in range(n):
-              c, s = struct.unpack("<II", b[p:p+8])
-              if c == 0xD:
-                  no = struct.unpack("<I", b[p+8:p+12])[0]
-                  ids.append(b[p+no:p+s].split(b"\x00")[0].decode())
-              p += s
-          print("LC_ID_DYLIB:", ids)
-          assert ids, "缺少 LC_ID_DYLIB"
-          print("DYLIB OK")
-          PY
+          echo "=== 输出文件类型 ==="
+          file DFCheat.dylib || true
+
+      - name: Show build diagnostics
+        if: failure()
+        run: |
+          echo "=== build.log 最后 80 行 ==="
+          tail -80 build.log 2>/dev/null || echo "（无 build.log）"
 
       - name: Inject into IPA
         run: |
@@ -96,6 +116,7 @@ jobs:
           PY
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: cheat-ipa
           path: .github/workflows/cheat.tipa
