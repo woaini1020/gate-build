@@ -201,7 +201,8 @@ static int task_entities(DFGameLink *self, DFEntity *out, int maxCount) {
         out[n].health = hp;
         out[n].team = team;
         out[n].visible = true;
-        out[n].distance = df_len(df_sub(out[n].chest, c->base ? (DFVec3){0,0,0} : (DFVec3){0,0,0}));
+        DFVec3 origin0 = {0, 0, 0};
+        out[n].distance = df_len(df_sub(out[n].chest, origin0));
         n++;
     }
     return n;

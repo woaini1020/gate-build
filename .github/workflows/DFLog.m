@@ -52,7 +52,7 @@ void DFLog(const char *fmt, ...) {
                 [fh seekToEndOfFile];
                 [fh writeData:d];
                 [fh closeFile];
-            } @catch (__unused NSException *e) {}
+            } @catch (NSException *e) { (void)e; }
         }
     }
 #endif

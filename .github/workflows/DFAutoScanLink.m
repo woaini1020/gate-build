@@ -9,6 +9,7 @@
 #import "DFGameLink.h"
 #include "DFLog.h"
 #include <string.h>
+#include <stdio.h>
 
 // physrw 后端额外导出：读游戏虚拟地址（由 DFGameLinkPhys.m 提供）
 extern bool DFPhysReadGame(void *ctx, uint64_t gva, void *out, size_t len);

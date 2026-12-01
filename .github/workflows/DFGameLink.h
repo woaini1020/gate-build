@@ -26,6 +26,8 @@
 
 #include "DFAimMath.h"
 #include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
 
 typedef struct DFGameLink DFGameLink;
 

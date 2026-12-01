@@ -169,6 +169,7 @@ extern bool kfdwire_selftest(void);
         acc += dt;
         if (acc >= 1.0) {
             self.fpsValue = self.fpsCounter;
+            _fps = self.fpsValue;
             self.fpsCounter = 0;
             acc = 0;
         }
