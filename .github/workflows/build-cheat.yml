@@ -21,7 +21,6 @@ jobs:
 
       - name: Fetch iOS SDK
         run: |
-          set -e
           cd $HOME
           git clone --filter=blob:none --no-checkout --depth 1 https://github.com/theos/sdks.git sdk-repo
           cd sdk-repo
@@ -29,31 +28,30 @@ jobs:
           git sparse-checkout set iPhoneOS16.5.sdk
           git checkout
           du -sh iPhoneOS16.5.sdk
-          ls iPhoneOS16.5.sdk/usr/include | head -20 || true
 
-      - name: Syntax check each file
+      - name: Syntax check each source
         run: |
+          set +e
           SDK=$HOME/sdk-repo/iPhoneOS16.5.sdk
-          echo "=== 逐文件语法诊断 ==="
+          echo "=== 逐文件语法诊断（只用 .m / .c，头文件通过包含检查）==="
           FAIL=0
-          for f in DFAimMath.h DFAutoScan.h DFAutoScanLink.m DFAutoScan.m \
-                   DFCheatCore.h DFCheatCore.m DFConfig.h DFGameLink.h \
-                   DFGameLink.m DFGameLinkPhys.m DFKernelBridge.h DFKernelBridge.m \
-                   DFKernelRW.c DFKernelRW.h DFLog.h DFLog.m DFMain.m DFMenu.m \
-                   DFOoffsets.h DFOverlay.m DFProc.h kfd_wire.c ; do
+          for f in DFAutoScanLink.m DFAutoScan.m DFCheatCore.m DFGameLink.m \
+                   DFGameLinkPhys.m DFKernelBridge.m DFLog.m DFMain.m \
+                   DFMenu.m DFOverlay.m DFKernelRW.c kfd_wire.c ; do
             OUT=$(clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
                         -fsyntax-only -fobjc-arc -I. \
-                        -ferror-limit=0 -Wall -Wno-unused-parameter -Wno-unused-function \
+                        -ferror-limit=0 -Wno-unused-parameter -Wno-unused-function \
                         "$f" 2>&1)
-            if [ -n "$OUT" ]; then
-              echo "----- $f -----"
-              echo "$OUT" | head -40
-              if echo "$OUT" | grep -q "error:"; then FAIL=$((FAIL+1)); fi
+            if echo "$OUT" | grep -q "error:"; then
+              echo "############ $f ############"
+              echo "$OUT" | grep -E "error:|warning:" | head -30
+              echo ""
+              FAIL=$((FAIL+1))
             else
               echo "OK   $f"
             fi
           done
-          echo "=== 有错误的文件数: $FAIL ==="
+          echo "=== 出错文件数: $FAIL ==="
           exit 0
 
       - name: Build dylib
@@ -63,26 +61,22 @@ jobs:
           echo "=== 链接 ==="
           clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
                 -dynamiclib -fobjc-arc -O2 -I. \
-                -ferror-limit=0 -Wall -Wno-unused-parameter -Wno-unused-function \
-                -framework Foundation -framework UIKit -framework Security \
-                -framework QuartzCore \
+                -ferror-limit=0 -Wno-unused-parameter -Wno-unused-function \
+                -framework Foundation -framework UIKit -framework QuartzCore \
                 -fuse-ld=lld \
                 -Wl,-undefined,dynamic_lookup \
-                -Wl,-platform_version,ios,15.0,18.2 \
                 -Wl,-install_name,@executable_path/DFCheat.dylib \
                 DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \
                 DFGameLinkPhys.m DFKernelBridge.m DFKernelRW.c DFLog.m \
                 DFMain.m DFMenu.m DFOverlay.m kfd_wire.c \
                 -o DFCheat.dylib 2>&1 | tee build.log
           ls -lh DFCheat.dylib
-          echo "=== 输出文件类型 ==="
-          file DFCheat.dylib || true
 
       - name: Show build diagnostics
         if: failure()
         run: |
-          echo "=== build.log 最后 80 行 ==="
-          tail -80 build.log 2>/dev/null || echo "（无 build.log）"
+          echo "=== build.log 最后 100 行 ==="
+          tail -100 build.log 2>/dev/null || echo "（无 build.log，说明失败发生在编译前）"
 
       - name: Inject into IPA
         run: |
