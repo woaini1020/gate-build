@@ -1,0 +1,101 @@
+name: Build DFCheat
+
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: .github/workflows
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm git curl xz-utils unzip
+          clang --version | head -2
+
+      - name: Fetch iOS SDK
+        run: |
+          set -e
+          cd $HOME
+          git clone --filter=blob:none --no-checkout --depth 1 https://github.com/theos/sdks.git sdk-repo
+          cd sdk-repo
+          git sparse-checkout init --cone
+          git sparse-checkout set iPhoneOS16.5.sdk
+          git checkout
+          du -sh iPhoneOS16.5.sdk
+
+      - name: Build dylib
+        run: |
+          set -e
+          SDK=$HOME/sdk-repo/iPhoneOS16.5.sdk
+          clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
+                -dynamiclib -fobjc-arc -O2 -I. \
+                -Wall -Wno-unused-parameter -Wno-unused-function \
+                -framework Foundation -framework UIKit -framework Security \
+                -framework QuartzCore \
+                -fuse-ld=lld \
+                -Wl,-platform_version,ios,15.0,18.2 \
+                -Wl,-install_name,@executable_path/DFCheat.dylib \
+                DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \
+                DFGameLinkPhys.m DFKernelBridge.m DFKernelRW.c DFLog.m \
+                DFMain.m DFMenu.m DFOverlay.m kfd_wire.c \
+                -o DFCheat.dylib
+          ls -lh DFCheat.dylib
+          python3 - <<'PY'
+          import struct
+          b = open("DFCheat.dylib","rb").read()
+          assert b[:4] == b"\xcf\xfa\xed\xfe", b[:4].hex()
+          n = struct.unpack("<I", b[16:20])[0]; p = 32; ids = []
+          for _ in range(n):
+              c, s = struct.unpack("<II", b[p:p+8])
+              if c == 0xD:
+                  no = struct.unpack("<I", b[p+8:p+12])[0]
+                  ids.append(b[p+no:p+s].split(b"\x00")[0].decode())
+              p += s
+          print("LC_ID_DYLIB:", ids)
+          assert ids, "缺少 LC_ID_DYLIB"
+          print("DYLIB OK")
+          PY
+
+      - name: Inject into IPA
+        run: |
+          set -e
+          python3 inject_lc.py --ipa base.tipa --dylib DFCheat.dylib --out cheat.tipa
+          ls -lh cheat.tipa
+
+      - name: Verify package
+        run: |
+          python3 - <<'PY'
+          import zipfile, struct, plistlib
+          z = zipfile.ZipFile("cheat.tipa")
+          names = z.namelist()
+          assert any(n.endswith("DFCheat.dylib") for n in names), "dylib 未打包"
+          appdir = [n for n in names if n.endswith(".app/Info.plist")][0].rsplit("/", 1)[0]
+          info = plistlib.loads(z.read(appdir + "/Info.plist"))
+          exe = appdir + "/" + info["CFBundleExecutable"]
+          b = z.read(exe)
+          n = struct.unpack("<I", b[16:20])[0]
+          p, found = 32, []
+          for _ in range(n):
+              c, s = struct.unpack("<II", b[p:p+8])
+              if c in (0xC, 0x80000018):
+                  no = struct.unpack("<I", b[p+8:p+12])[0]
+                  found.append(b[p+no:p+s].split(b"\x00")[0].decode())
+              p += s
+          print("appdir:", appdir)
+          print("LC 列表:", [x for x in found if "DFCheat" in x])
+          assert any("DFCheat.dylib" in x for x in found)
+          print("VERIFY OK")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheat-ipa
+          path: .github/workflows/cheat.tipa
+          retention-days: 7
