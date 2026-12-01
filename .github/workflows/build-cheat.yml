@@ -36,10 +36,11 @@ jobs:
           SDK=$HOME/sdk-repo/iPhoneOS16.5.sdk
           clang -target arm64-apple-ios15.0 -isysroot "$SDK" \
                 -dynamiclib -fobjc-arc -O2 -I. \
-                -Wall -Wno-unused-parameter -Wno-unused-function \
+                -ferror-limit=0 -Wall -Wno-unused-parameter -Wno-unused-function \
                 -framework Foundation -framework UIKit -framework Security \
                 -framework QuartzCore \
                 -fuse-ld=lld \
+                -Wl,-undefined,dynamic_lookup \
                 -Wl,-platform_version,ios,15.0,18.2 \
                 -Wl,-install_name,@executable_path/DFCheat.dylib \
                 DFAutoScan.m DFAutoScanLink.m DFCheatCore.m DFGameLink.m \

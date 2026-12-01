@@ -13,6 +13,9 @@
 #include <string.h>
 #include <stdlib.h>
 
+// 当前生效的实例（供跨进程页表遍历使用）
+static DFKernelRW *gActiveRW = NULL;
+
 // ---------------- ARM64 页表项格式 ----------------
 #define PTE_VALID        (1ULL << 0)
 #define PTE_TYPE_MASK    (3ULL << 0)
@@ -214,5 +217,28 @@ DFKernelRW *DFKernelRWCreate(DFVulnBackend backend, DFPageTableConfig cfg) {
         free(rw);
         return NULL;
     }
+    gActiveRW = rw;
     return rw;
+}
+
+// ============================================================
+// 跨进程页表遍历：用指定的 TTBR（目标进程页表根）把虚拟地址转物理地址
+// 供 DFGameLinkPhys.m 读取游戏内存时使用
+// ============================================================
+uint64_t DFVirtToPhysWithTTBR(uint64_t ttbr, uint64_t va, uint64_t *pageSize) {
+    if (!gActiveRW || !ttbr) return 0;
+
+    // 临时把两个 TTBR 都指向目标进程的页表根
+    DFVulnBackend saved = gActiveRW->backend;
+    gActiveRW->backend.kttbr = ttbr;
+    gActiveRW->backend.uttbr = ttbr;
+
+    DFPhysAddr pa = impl_virt_to_phys(gActiveRW, va, true);
+    if (!pa.valid) pa = impl_virt_to_phys(gActiveRW, va, false);
+
+    gActiveRW->backend = saved;
+
+    if (!pa.valid) return 0;
+    if (pageSize) *pageSize = pa.page_size;
+    return pa.pa;
 }

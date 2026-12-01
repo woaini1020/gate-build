@@ -16,6 +16,7 @@ CFLAGS := -target arm64-apple-ios15.0 -isysroot $(SDK) \
           -Wall -Wno-unused-parameter -Wno-unused-function \
           -framework Foundation -framework UIKit -framework Security \
           -framework QuartzCore \
+          -Wl,-undefined,dynamic_lookup \
           -Wl,-install_name,@executable_path/DFCheat.dylib
 
 all: $(TARGET)

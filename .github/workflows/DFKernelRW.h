@@ -77,4 +77,8 @@ DFKernelRW *DFKernelRWCreate(DFVulnBackend backend, DFPageTableConfig cfg);
 // 默认配置：iOS 16KB granule
 DFPageTableConfig DFPageTableConfigDefault(void);
 
+// 跨进程页表遍历（用目标进程的 TTBR）
+// 返回 0 表示无法转换；pageSize 可为 NULL
+uint64_t DFVirtToPhysWithTTBR(uint64_t ttbr, uint64_t va, uint64_t *pageSize);
+
 #endif // DF_KERNEL_RW_H
