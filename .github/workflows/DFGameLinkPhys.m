@@ -10,10 +10,10 @@
 //   game 虚拟地址 → 页表遍历（用 TTBR0）→ 物理地址 → 读物理内存
 //
 #include "DFGameLink.h"
+#include "DFProc.h"
 #include "DFKernelBridge.h"
 #include <stdlib.h>
 #include <string.h>
-#include <libproc.h>
 
 typedef struct {
     pid_t    pid;
@@ -94,10 +94,10 @@ static bool phys_attach(DFGameLink *self, const char *bundleId) {
 
     c->pid = 0;
     // 找游戏进程（按名字）
-    int nm = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
+    int nm = proc_listpids(DF_PROC_ALL_PIDS, 0, NULL, 0);
     if (nm <= 0) return false;
     pid_t *pids = malloc(nm);
-    nm = proc_listpids(PROC_ALL_PIDS, 0, pids, nm);
+    nm = proc_listpids(DF_PROC_ALL_PIDS, 0, pids, nm);
     char name[256];
     for (int i = 0; i < nm / (int)sizeof(pid_t); i++) {
         if (!pids[i]) continue;

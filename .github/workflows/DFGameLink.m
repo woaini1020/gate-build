@@ -4,6 +4,7 @@
 //   ② Task 后端：越狱 task_for_pid 骨架（TODO 处填真实偏移）
 //
 #include "DFGameLink.h"
+#include "DFProc.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -111,7 +112,7 @@ DFGameLink *DFGameLinkNullCreate(void) {
 // 有了这些，剩下的就是标准 mach_vm_read_overwrite 循环。
 
 #include <mach/mach.h>
-#include <libproc.h>
+#include <mach/mach_vm.h>
 #include <sys/sysctl.h>
 
 #define GAME_BUNDLE_ID "com.tencent.tmgp.dfm"
@@ -131,10 +132,10 @@ typedef struct {
 static pid_t find_pid(const char *bundleId) {
     (void)bundleId;
     // 示例：遍历所有进程名匹配
-    int nm = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
+    int nm = proc_listpids(DF_PROC_ALL_PIDS, 0, NULL, 0);
     if (nm <= 0) return -1;
     pid_t *pids = malloc(nm);
-    nm = proc_listpids(PROC_ALL_PIDS, 0, pids, nm);
+    nm = proc_listpids(DF_PROC_ALL_PIDS, 0, pids, nm);
     int cnt = nm / sizeof(pid_t);
     char name[256];
     for (int i = 0; i < cnt; i++) {

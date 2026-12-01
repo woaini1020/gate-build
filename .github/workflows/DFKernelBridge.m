@@ -21,7 +21,6 @@
 #include <string.h>
 #include <stdlib.h>
 #import <Foundation/Foundation.h>
-#include <libproc.h>
 
 static DFKBInfo gInfo;
 static DFKernelRW *gRW = NULL;
